@@ -574,9 +574,9 @@ def resolve_openwa_session():
     except Exception as e:
         print("[Notice checking sessions]:", e)
 
-    # If no session exists, create one
+    # If no session exists, create one cleanly
     try:
-        payload = json.dumps({"name": SESSION_NAME, "engine": "whatsapp-web.js"}).encode("utf-8")
+        payload = json.dumps({"name": SESSION_NAME}).encode("utf-8")
         req = urllib.request.Request(url, data=payload, headers={
             "Content-Type": "application/json",
             "X-API-Key": OPENWA_API_KEY

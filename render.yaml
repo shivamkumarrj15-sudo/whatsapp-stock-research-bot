@@ -3,20 +3,24 @@ services:
     name: whatsapp-equity-research-bot
     env: docker
     dockerfilePath: Dockerfile
-    plan: starter
-    disk:
-      name: openwa-sessions
-      mountPath: /app/OpenWA/data
-      sizeGB: 1
+    plan: free
     envVars:
-      - key: PORT
-        value: 2785
+      - key: ENGINE_TYPE
+        value: baileys
+      - key: AUTO_START_SESSIONS
+        value: "true"
+      - key: REDIS_ENABLED
+        value: "false"
+      - key: QUEUE_ENABLED
+        value: "false"
+      - key: CACHE_ENABLED
+        value: "false"
       - key: RATE_LIMIT_SHORT_LIMIT
-        value: 1000
+        value: "1000"
       - key: RATE_LIMIT_MEDIUM_LIMIT
-        value: 100000
+        value: "100000"
       - key: RATE_LIMIT_LONG_LIMIT
-        value: 1000000
+        value: "1000000"
       - key: NEWS_API_KEY
         value: b6b587db14e5433999555b82bcec4cc5
       - key: SCREENER_SESSION

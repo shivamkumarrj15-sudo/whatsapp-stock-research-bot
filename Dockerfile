@@ -1,21 +1,7 @@
 FROM node:22-bookworm-slim
 
-# Install system dependencies, Chromium, and Python
+# Install Python, curl, dumb-init, and minimal runtime deps
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    chromium \
-    fonts-liberation \
-    fonts-noto-color-emoji \
-    libnss3 \
-    libatk1.0-0 \
-    libatk-bridge2.0-0 \
-    libcups2 \
-    libdrm2 \
-    libxcomposite1 \
-    libxdamage1 \
-    libxfixes3 \
-    libxrandr2 \
-    libgbm1 \
-    libasound2 \
     curl \
     dumb-init \
     python3 \
@@ -24,11 +10,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true \
-    PUPPETEER_SKIP_DOWNLOAD=true \
-    PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium \
-    API_MASTER_KEY=owa_k1_51a2d39a164c4046f38e56e5bb62b535a01bb822c7676bfce6957dbc0b1bf97b \
-    NODE_ENV=production
+# Use lightweight native Baileys WhatsApp engine (~60MB RAM vs 500MB+ for Chromium)
+# so Render's 512MB Free Tier never crashes with 502 Out-Of-Memory.
+ENV NODE_ENV=production \
+    NODE_OPTIONS="--max-old-space-size=320" \
+    ENGINE_TYPE=baileys \
+    AUTO_START_SESSIONS=true \
+    REDIS_ENABLED=false \
+    QUEUE_ENABLED=false \
+    CACHE_ENABLED=false \
+    RATE_LIMIT_SHORT_LIMIT=1000 \
+    RATE_LIMIT_MEDIUM_LIMIT=100000 \
+    RATE_LIMIT_LONG_LIMIT=1000000 \
+    API_MASTER_KEY=owa_k1_51a2d39a164c4046f38e56e5bb62b535a01bb822c7676bfce6957dbc0b1bf97b
 
 WORKDIR /app
 
