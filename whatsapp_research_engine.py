@@ -590,7 +590,7 @@ def resolve_openwa_session():
         print("[Notice creating session]:", e)
     return SESSION_ID
 
-# --- 10B. English Client Sales & Agency Auto-Responder (Website & Performance Marketing ₹10k-₹20k) ---
+# --- 10B. Bilingual Client Sales & Agency Auto-Responder (₹10,000 - ₹20,000) ---
 CLIENT_CHAT_HISTORY = {}
 
 def is_agency_or_client_query(text):
@@ -598,46 +598,91 @@ def is_agency_or_client_query(text):
     agency_keywords = [
         "website", "web", "site", "landing page", "ecommerce", "e-commerce", "shopify", "wordpress",
         "marketing", "performance marketing", "ads", "meta ads", "facebook ads", "google ads",
-        "instagram", "lead", "leads", "seo", "roas", "ppc", "campaign", "digital marketing",
+        "instagram", "lead", "leads", "seo", "ai seo", "roas", "ppc", "campaign", "digital marketing",
+        "automation", "whatsapp automation", "email automation", "chatbot", "crm", "workflow",
         "price", "pricing", "cost", "budget", "charges", "quote", "how much", "rate", "package",
         "service", "services", "business", "agency", "design", "develop", "build", "create"
     ]
     return any(k in lower for k in agency_keywords)
 
+def detect_client_language(text):
+    if re.search(r"[\u0900-\u097F]", text or ""):
+        return "hindi"
+    lower = (text or "").lower()
+    hindi_markers = [
+        "kya", "hai", "hain", "chahiye", "chahie", "kaise", "kitna", "kitne", "kitni",
+        "batao", "bataiye", "mujhe", "humko", "karna", "karwana", "banwana", "banwani",
+        "mera", "meri", "mere", "aapka", "paisa", "paise", "rupaye", "hoga", "hogi",
+        "bhejo", "samjhao", "nahi", "haan", "ji", "bhai", "kaam", "iske", "liye", "mein", "me"
+    ]
+    words = set(re.findall(r"[a-z]+", lower))
+    if words & set(hindi_markers):
+        return "hindi"
+    return "english"
+
+def get_initial_service_pitch():
+    return (
+        "Hello! Thanks for reaching out. 👋\n\n"
+        "We provide complete *Digital Growth & AI Automation* solutions for businesses (*₹10,000 – ₹20,000*):\n\n"
+        "🌐 *Website Development:* ₹10,000 – ₹20,000\n"
+        "_(Business Websites, Landing Pages, E-commerce, Mobile & SEO-ready)_\n\n"
+        "📈 *Performance Marketing:* ₹10,000 – ₹20,000\n"
+        "_(Meta/Instagram & Google Ads, Lead Generation, High-ROAS Campaigns)_\n\n"
+        "🤖 *AI SEO, WhatsApp & Email Automation:* ₹10,000 – ₹20,000\n"
+        "_(AI SEO Ranking, WhatsApp Auto-Reply/Chatbot, Email Automation & CRM Workflows)_\n\n"
+        "Which service are you interested in, or what goal are you looking to achieve for your business?"
+    )
+
 def generate_client_agency_reply(raw_text, chat_id):
     text = (raw_text or "").strip()
     lower = text.lower()
+    lang = detect_client_language(text)
 
     history = CLIENT_CHAT_HISTORY.setdefault(chat_id, [])
     history.append(f"Client: {text}")
-    if len(history) > 10:
-        history[:] = history[-10:]
+    if len(history) > 12:
+        history[:] = history[-12:]
 
     is_first_message = (len(history) == 1)
+    is_greeting = any(lower == g or lower.startswith(g + " ") for g in ["hi", "hello", "hey", "hlo", "namaste", "good morning", "good afternoon", "good evening"])
 
-    # 1. First message: Always send the direct Service + Price (₹10,000 - ₹20,000) pitch immediately
-    # 2. Follow-up messages: Let AI (Gemini) think and reply naturally in English based on conversation context
-    if not is_first_message and GEMINI_API_KEY:
+    # 1. First message or Greeting: Always send the direct English Service + Price (₹10,000 - ₹20,000) pitch
+    if is_first_message or is_greeting:
+        reply = get_initial_service_pitch()
+        history.append(f"Agent: {reply}")
+        return reply
+
+    # 2. Follow-up replies: AI thinks about what the client asked and replies in the client's language (English or Hindi)
+    if GEMINI_API_KEY:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
             convo_context = "\n".join(history)
-            prompt = f"""You are a professional, friendly Client Solutions Manager at a digital agency chatting on WhatsApp.
-ALWAYS reply in clear, natural, professional English.
-Our core services and pricing:
-1. Website Development (Business Websites, Landing Pages, E-commerce, SEO-ready, Mobile Responsive): ₹10,000 – ₹20,000 (10k to 20k) depending on features and pages.
-2. Performance Marketing (Meta/Facebook/Instagram Ads, Google Ads, Lead Generation, ROAS optimization, Conversion Tracking): ₹10,000 – ₹20,000 (10k to 20k) management/campaign package.
+            lang_instruction = (
+                "The client's latest message is in Hindi/Hinglish, so reply naturally in clear Hindi/Hinglish."
+                if lang == "hindi"
+                else "The client's latest message is in English, so reply naturally in clear, professional English."
+            )
+            prompt = f"""You are a smart, helpful Client Solutions & AI Automation Consultant chatting on WhatsApp.
+{lang_instruction}
 
-Conversation so far:
+Our core services & pricing (always keep pricing within ₹10,000 – ₹20,000):
+1. Website Development (Business Websites, Landing Pages, E-commerce, Custom Features): ₹10,000 – ₹20,000
+2. Performance Marketing (Meta/Facebook/Instagram Ads, Google Ads, Lead Generation, ROAS): ₹10,000 – ₹20,000
+3. AI SEO & Content Growth: ₹10,000 – ₹20,000
+4. WhatsApp Automation & AI Chatbots (Auto-reply, Lead capture, CRM sync): ₹10,000 – ₹20,000
+5. Email Automation & Drip Campaigns: ₹10,000 – ₹20,000
+
+Conversation history:
 {convo_context}
 
 Rules:
-- Keep the reply concise (3-5 short sentences, easy to read on WhatsApp).
-- Directly answer the client's question, mention the ₹10,000 – ₹20,000 range when relevant, and ask 1 clear follow-up question to understand their business/goals or move toward a quick call.
-- Never sound robotic."""
+- Think carefully about the exact service or feature the client just asked for (website, automation, WhatsApp automation, email automation, AI SEO, performance marketing, or custom features).
+- Give a specific, helpful, human-like answer (3-5 short sentences, WhatsApp friendly) with the ₹10,000 – ₹20,000 pricing context.
+- End with 1 clear question to gather their requirement or schedule a quick call."""
 
             payload = json.dumps({
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.4, "maxOutputTokens": 300}
+                "generationConfig": {"temperature": 0.4, "maxOutputTokens": 350}
             }).encode("utf-8")
             req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=20) as res:
@@ -648,41 +693,78 @@ Rules:
         except Exception as e:
             print("[Gemini client reply fallback]:", e)
 
-    # 2. Smart Rule-Based English Fallback
-    if any(lower == g or lower.startswith(g + " ") for g in ["hi", "hello", "hey", "good morning", "good afternoon", "good evening"]):
-        reply = (
-            "Hello! Thanks for reaching out. 👋\n\n"
-            "We specialize in *Website Development* and *Performance Marketing* to help businesses grow online:\n"
-            "• *Website Development:* ₹10,000 – ₹20,000 (custom, mobile-friendly & fast)\n"
-            "• *Performance Marketing:* ₹10,000 – ₹20,000 (Meta & Google Ads focused on leads & ROI)\n\n"
-            "What kind of business are you looking to grow, and are you interested in a website, marketing, or both?"
-        )
+    # 3. Smart Bilingual Rule-Based Fallback (when GEMINI_API_KEY is not set)
+    if any(k in lower for k in ["whatsapp", "email", "automation", "chatbot", "bot", "crm", "workflow"]):
+        if lang == "hindi":
+            reply = (
+                "Bilkul! Hum *WhatsApp Automation, AI Chatbots aur Email Automation* setup karte hain jo aapke leads ko 24/7 automatically handle kare.\n\n"
+                "• *Package:* ₹10,000 – ₹20,000 (requirements aur workflow ke hisab se)\n"
+                "• *Isme shamil hai:* Auto-reply bot, lead capture, CRM/Google Sheet sync, aur automated Email follow-ups.\n\n"
+                "Aapko kis tarah ka automation chahiye — WhatsApp bot, Email automation, ya dono?"
+            )
+        else:
+            reply = (
+                "Great choice! We build custom *WhatsApp Automation, AI Chatbots & Email Automation* workflows that handle leads 24/7.\n\n"
+                "• *Investment:* ₹10,000 – ₹20,000 (depending on workflow complexity)\n"
+                "• *Includes:* Smart WhatsApp auto-replies, lead capture, CRM/Sheet sync, and automated Email follow-up sequences.\n\n"
+                "Are you looking for WhatsApp automation, Email automation, or a combined setup?"
+            )
     elif any(k in lower for k in ["website", "web", "site", "landing page", "ecommerce", "e-commerce", "shopify", "wordpress"]):
-        reply = (
-            "Great! We build high-converting, mobile-responsive *Websites* tailored to your business.\n\n"
-            "• *Investment:* ₹10,000 – ₹20,000 (depending on pages, design & features)\n"
-            "• *Includes:* Modern UI/UX, contact/lead forms, WhatsApp integration, basic SEO & fast loading.\n\n"
-            "Could you share a bit about your business and what type of website you need (e.g., business site, landing page, or e-commerce)?"
-        )
-    elif any(k in lower for k in ["marketing", "ads", "meta", "facebook", "google", "instagram", "lead", "leads", "roas", "ppc", "campaign", "seo"]):
-        reply = (
-            "Awesome! Our *Performance Marketing* service is built to generate qualified leads and maximize your ROI.\n\n"
-            "• *Package:* ₹10,000 – ₹20,000 (includes Meta/Google Ads setup, audience targeting, ad creatives & conversion tracking)\n\n"
-            "What product or service are you promoting, and what is your main goal right now (leads, sales, or brand reach)?"
-        )
-    elif any(k in lower for k in ["price", "pricing", "cost", "budget", "charges", "quote", "how much", "rate", "package"]):
-        reply = (
-            "Here is our standard pricing:\n\n"
-            "• *Website Development:* ₹10,000 – ₹20,000\n"
-            "• *Performance Marketing (Meta & Google Ads):* ₹10,000 – ₹20,000\n\n"
-            "The exact quote depends on your specific requirements. Which service are you looking for, and what is your target timeline?"
-        )
+        if lang == "hindi":
+            reply = (
+                "Bilkul! Hum aapke business ke liye modern, fast aur mobile-friendly *Website* banate hain.\n\n"
+                "• *Price:* ₹10,000 – ₹20,000 (pages aur features ke hisab se)\n"
+                "• *Isme shamil hai:* Custom design, WhatsApp/Lead form integration, AI SEO-ready structure aur fast speed.\n\n"
+                "Aapka business kis cheez ka hai aur aapko kis type ki website chahiye (Business site, Landing page ya E-commerce)?"
+            )
+        else:
+            reply = (
+                "Great! We build high-converting, mobile-responsive *Websites* tailored to your business.\n\n"
+                "• *Investment:* ₹10,000 – ₹20,000 (depending on pages, design & features)\n"
+                "• *Includes:* Modern UI/UX, contact/lead forms, WhatsApp integration, AI SEO-ready setup & fast loading.\n\n"
+                "Could you share a bit about your business and what type of website you need (e.g., business site, landing page, or e-commerce)?"
+            )
+    elif any(k in lower for k in ["marketing", "ads", "meta", "facebook", "google", "instagram", "lead", "leads", "roas", "ppc", "campaign", "seo", "ai seo"]):
+        if lang == "hindi":
+            reply = (
+                "Zaroor! Hamari *Performance Marketing aur AI SEO* service aapko targeted leads aur high ROI dilane ke liye design ki gayi hai.\n\n"
+                "• *Package:* ₹10,000 – ₹20,000 (Meta/Google Ads setup, audience targeting, ad creatives, AI SEO & conversion tracking)\n\n"
+                "Aap abhi kaunsa product ya service promote karna chahte hain aur aapka main target kya hai (leads ya sales)?"
+            )
+        else:
+            reply = (
+                "Awesome! Our *Performance Marketing & AI SEO* service is built to generate qualified leads and maximize your ROI.\n\n"
+                "• *Package:* ₹10,000 – ₹20,000 (includes Meta/Google Ads setup, audience targeting, AI SEO optimization & conversion tracking)\n\n"
+                "What product or service are you promoting, and what is your main goal right now (leads, sales, or organic ranking)?"
+            )
+    elif any(k in lower for k in ["price", "pricing", "cost", "budget", "charges", "quote", "how much", "rate", "package", "kitna", "paisa", "charge"]):
+        if lang == "hindi":
+            reply = (
+                "Hamari standard pricing **₹10,000 – ₹20,000** ke beech hai:\n\n"
+                "• *Website Development:* ₹10,000 – ₹20,000\n"
+                "• *Performance Marketing & AI SEO:* ₹10,000 – ₹20,000\n"
+                "• *WhatsApp & Email Automation:* ₹10,000 – ₹20,000\n\n"
+                "Exact cost aapke features par depend karti hai. Aapko kaunsi service chahiye?"
+            )
+        else:
+            reply = (
+                "All our core packages range between *₹10,000 – ₹20,000*:\n\n"
+                "• *Website Development:* ₹10,000 – ₹20,000\n"
+                "• *Performance Marketing & AI SEO:* ₹10,000 – ₹20,000\n"
+                "• *WhatsApp & Email Automation:* ₹10,000 – ₹20,000\n\n"
+                "The exact quote depends on your specific requirements. Which service would you like to start with?"
+            )
     else:
-        reply = (
-            "Thank you for your message! We help businesses scale with *Website Development (₹10,000 – ₹20,000)* "
-            "and *Performance Marketing (₹10,000 – ₹20,000)*.\n\n"
-            "Could you tell me a little about your business and what you're looking to achieve so I can suggest the best plan for you?"
-        )
+        if lang == "hindi":
+            reply = (
+                "Dhanyavaad! Hum *Website Development, Performance Marketing, AI SEO, WhatsApp Automation aur Email Automation* (sabhi *₹10,000 – ₹20,000* range me) provide karte hain.\n\n"
+                "Kripya batayein ki aapko kis feature ya service ki zaroorat hai taaki main aapko best solution suggest kar sakun?"
+            )
+        else:
+            reply = (
+                "Thank you for sharing! We offer *Website Development, Performance Marketing, AI SEO, WhatsApp Automation, and Email Automation* (all within *₹10,000 – ₹20,000*).\n\n"
+                "Could you tell me a bit more about the exact feature or goal you have in mind so I can suggest the best plan for you?"
+            )
 
     history.append(f"Agent: {reply}")
     return reply
