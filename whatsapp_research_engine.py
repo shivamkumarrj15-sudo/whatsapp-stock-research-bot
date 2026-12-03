@@ -610,11 +610,14 @@ def generate_client_agency_reply(raw_text, chat_id):
 
     history = CLIENT_CHAT_HISTORY.setdefault(chat_id, [])
     history.append(f"Client: {text}")
-    if len(history) > 8:
-        history[:] = history[-8:]
+    if len(history) > 10:
+        history[:] = history[-10:]
 
-    # 1. Try Gemini AI for natural, human-like English sales conversation
-    if GEMINI_API_KEY:
+    is_first_message = (len(history) == 1)
+
+    # 1. First message: Always send the direct Service + Price (₹10,000 - ₹20,000) pitch immediately
+    # 2. Follow-up messages: Let AI (Gemini) think and reply naturally in English based on conversation context
+    if not is_first_message and GEMINI_API_KEY:
         try:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
             convo_context = "\n".join(history)
