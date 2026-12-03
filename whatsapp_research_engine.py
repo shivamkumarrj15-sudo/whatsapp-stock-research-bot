@@ -557,15 +557,19 @@ def handle_incoming_request(raw_text, chat_id):
         print("[Notice on PDF generation/sending]:", pdf_err)
 
 def resolve_openwa_session():
-    global SESSION_ID
+    global SESSION_ID, SESSION_NAME
     url = f"{OPENWA_URL}/api/sessions"
     req = urllib.request.Request(url, headers={"X-API-Key": OPENWA_API_KEY})
     try:
         with urllib.request.urlopen(req, timeout=10) as res:
-            sessions = json.loads(res.read().decode("utf-8"))
-            if isinstance(sessions, list) and len(sessions) > 0:
-                SESSION_ID = sessions[0].get("id") or sessions[0].get("sessionId")
-                print(f"[*] Connected to OpenWA session: {SESSION_ID}")
+            raw = json.loads(res.read().decode("utf-8"))
+            sessions = raw if isinstance(raw, list) else raw.get("sessions", [])
+            if sessions:
+                ready_sessions = [s for s in sessions if s.get("status") == "ready"]
+                chosen = ready_sessions[0] if ready_sessions else sessions[0]
+                SESSION_ID = chosen.get("id") or chosen.get("sessionId")
+                SESSION_NAME = chosen.get("name") or SESSION_NAME
+                print(f"[*] Connected to OpenWA session: {SESSION_ID} ({SESSION_NAME}, status={chosen.get('status')})")
                 return SESSION_ID
     except Exception as e:
         print("[Notice checking sessions]:", e)
@@ -703,10 +707,17 @@ def start_bot_listener():
     except Exception as e:
         print("[Notice on initial fetch]:", e)
 
-    print("[*] Ready for stock research requests from 8005844014 and 9785260088...")
+    print("[*] Ready for automatic English client replies (Website & Performance Marketing ₹10k-₹20k)...")
+
+    last_replied = {}
+    poll_count = 0
 
     while True:
         try:
+            poll_count += 1
+            if not SESSION_ID or poll_count % 20 == 0:
+                resolve_openwa_session()
+
             url = f"{OPENWA_URL}/api/sessions/{SESSION_ID}/messages?limit=10"
             req = urllib.request.Request(url, headers={"X-API-Key": OPENWA_API_KEY})
             try:
@@ -729,16 +740,26 @@ def start_bot_listener():
                             if "@g.us" in chat_id or "broadcast" in chat_id:
                                 continue
 
-                            is_stock_owner = any(pat in sender or pat in chat_id for pat in ALLOWED_TARGET_PATTERNS)
-                            if is_stock_owner and not is_agency_or_client_query(body):
+                            now_ts = time.time()
+                            last_key = (chat_id, body.lower())
+                            if now_ts - last_replied.get(last_key, 0) < 10:
+                                continue
+                            last_replied[last_key] = now_ts
+
+                            lower_body = body.lower()
+                            is_explicit_stock = any(lower_body.startswith(p) for p in ["stock ", "research ", "risks ", "risk ", "financials ", "deep dive "])
+                            if is_explicit_stock:
                                 handle_incoming_request(body, chat_id)
                             else:
                                 reply = generate_client_agency_reply(body, chat_id)
                                 if reply:
-                                    send_whatsapp_message(chat_id, reply)
-                                    print(f"[✓] Sent English client reply to {chat_id}")
+                                    res = send_whatsapp_message(chat_id, reply)
+                                    if res is not None:
+                                        print(f"[✓] Sent English client reply to {chat_id}")
             except urllib.error.HTTPError as h_err:
-                if h_err.code != 429:
+                if h_err.code == 404:
+                    resolve_openwa_session()
+                elif h_err.code != 429:
                     print("[HTTP error in polling]:", h_err.code, h_err.reason)
             except Exception as ex:
                 pass
