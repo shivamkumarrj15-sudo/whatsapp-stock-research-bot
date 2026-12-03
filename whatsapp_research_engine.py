@@ -586,6 +586,100 @@ def resolve_openwa_session():
         print("[Notice creating session]:", e)
     return SESSION_ID
 
+# --- 10B. English Client Sales & Agency Auto-Responder (Website & Performance Marketing ₹10k-₹20k) ---
+CLIENT_CHAT_HISTORY = {}
+
+def is_agency_or_client_query(text):
+    lower = (text or "").lower()
+    agency_keywords = [
+        "website", "web", "site", "landing page", "ecommerce", "e-commerce", "shopify", "wordpress",
+        "marketing", "performance marketing", "ads", "meta ads", "facebook ads", "google ads",
+        "instagram", "lead", "leads", "seo", "roas", "ppc", "campaign", "digital marketing",
+        "price", "pricing", "cost", "budget", "charges", "quote", "how much", "rate", "package",
+        "service", "services", "business", "agency", "design", "develop", "build", "create"
+    ]
+    return any(k in lower for k in agency_keywords)
+
+def generate_client_agency_reply(raw_text, chat_id):
+    text = (raw_text or "").strip()
+    lower = text.lower()
+
+    history = CLIENT_CHAT_HISTORY.setdefault(chat_id, [])
+    history.append(f"Client: {text}")
+    if len(history) > 8:
+        history[:] = history[-8:]
+
+    # 1. Try Gemini AI for natural, human-like English sales conversation
+    if GEMINI_API_KEY:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={GEMINI_API_KEY}"
+            convo_context = "\n".join(history)
+            prompt = f"""You are a professional, friendly Client Solutions Manager at a digital agency chatting on WhatsApp.
+ALWAYS reply in clear, natural, professional English.
+Our core services and pricing:
+1. Website Development (Business Websites, Landing Pages, E-commerce, SEO-ready, Mobile Responsive): ₹10,000 – ₹20,000 (10k to 20k) depending on features and pages.
+2. Performance Marketing (Meta/Facebook/Instagram Ads, Google Ads, Lead Generation, ROAS optimization, Conversion Tracking): ₹10,000 – ₹20,000 (10k to 20k) management/campaign package.
+
+Conversation so far:
+{convo_context}
+
+Rules:
+- Keep the reply concise (3-5 short sentences, easy to read on WhatsApp).
+- Directly answer the client's question, mention the ₹10,000 – ₹20,000 range when relevant, and ask 1 clear follow-up question to understand their business/goals or move toward a quick call.
+- Never sound robotic."""
+
+            payload = json.dumps({
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.4, "maxOutputTokens": 300}
+            }).encode("utf-8")
+            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=20) as res:
+                data = json.loads(res.read().decode("utf-8"))
+                reply = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                history.append(f"Agent: {reply}")
+                return reply
+        except Exception as e:
+            print("[Gemini client reply fallback]:", e)
+
+    # 2. Smart Rule-Based English Fallback
+    if any(lower == g or lower.startswith(g + " ") for g in ["hi", "hello", "hey", "good morning", "good afternoon", "good evening"]):
+        reply = (
+            "Hello! Thanks for reaching out. 👋\n\n"
+            "We specialize in *Website Development* and *Performance Marketing* to help businesses grow online:\n"
+            "• *Website Development:* ₹10,000 – ₹20,000 (custom, mobile-friendly & fast)\n"
+            "• *Performance Marketing:* ₹10,000 – ₹20,000 (Meta & Google Ads focused on leads & ROI)\n\n"
+            "What kind of business are you looking to grow, and are you interested in a website, marketing, or both?"
+        )
+    elif any(k in lower for k in ["website", "web", "site", "landing page", "ecommerce", "e-commerce", "shopify", "wordpress"]):
+        reply = (
+            "Great! We build high-converting, mobile-responsive *Websites* tailored to your business.\n\n"
+            "• *Investment:* ₹10,000 – ₹20,000 (depending on pages, design & features)\n"
+            "• *Includes:* Modern UI/UX, contact/lead forms, WhatsApp integration, basic SEO & fast loading.\n\n"
+            "Could you share a bit about your business and what type of website you need (e.g., business site, landing page, or e-commerce)?"
+        )
+    elif any(k in lower for k in ["marketing", "ads", "meta", "facebook", "google", "instagram", "lead", "leads", "roas", "ppc", "campaign", "seo"]):
+        reply = (
+            "Awesome! Our *Performance Marketing* service is built to generate qualified leads and maximize your ROI.\n\n"
+            "• *Package:* ₹10,000 – ₹20,000 (includes Meta/Google Ads setup, audience targeting, ad creatives & conversion tracking)\n\n"
+            "What product or service are you promoting, and what is your main goal right now (leads, sales, or brand reach)?"
+        )
+    elif any(k in lower for k in ["price", "pricing", "cost", "budget", "charges", "quote", "how much", "rate", "package"]):
+        reply = (
+            "Here is our standard pricing:\n\n"
+            "• *Website Development:* ₹10,000 – ₹20,000\n"
+            "• *Performance Marketing (Meta & Google Ads):* ₹10,000 – ₹20,000\n\n"
+            "The exact quote depends on your specific requirements. Which service are you looking for, and what is your target timeline?"
+        )
+    else:
+        reply = (
+            "Thank you for your message! We help businesses scale with *Website Development (₹10,000 – ₹20,000)* "
+            "and *Performance Marketing (₹10,000 – ₹20,000)*.\n\n"
+            "Could you tell me a little about your business and what you're looking to achieve so I can suggest the best plan for you?"
+        )
+
+    history.append(f"Agent: {reply}")
+    return reply
+
 # --- 11. WhatsApp Continuous Polling Listener ---
 def start_bot_listener():
     resolve_openwa_session()
@@ -632,9 +726,17 @@ def start_bot_listener():
                             processed_message_ids.add(msg_id)
                             processed_message_ids.add(wa_id)
                             
-                            is_allowed = any(pat in sender or pat in chat_id for pat in ALLOWED_TARGET_PATTERNS)
-                            if is_allowed:
+                            if "@g.us" in chat_id or "broadcast" in chat_id:
+                                continue
+
+                            is_stock_owner = any(pat in sender or pat in chat_id for pat in ALLOWED_TARGET_PATTERNS)
+                            if is_stock_owner and not is_agency_or_client_query(body):
                                 handle_incoming_request(body, chat_id)
+                            else:
+                                reply = generate_client_agency_reply(body, chat_id)
+                                if reply:
+                                    send_whatsapp_message(chat_id, reply)
+                                    print(f"[✓] Sent English client reply to {chat_id}")
             except urllib.error.HTTPError as h_err:
                 if h_err.code != 429:
                     print("[HTTP error in polling]:", h_err.code, h_err.reason)
